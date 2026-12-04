@@ -136,7 +136,7 @@ describe('時間を進めたときの経済処理（本体のステップ）', (
     expect(b.s.life!.log).toEqual(a.s.life!.log);
     expect(b.s.life!.edu).toEqual(a.s.life!.edu);
     expect(b.s.life!.people.map((p) => [p.name, p.born, p.alive])).toEqual(a.s.life!.people.map((p) => [p.name, p.born, p.alive]));
-    for (const k of Object.keys(a.s.life!.stats) as (keyof typeof a.s.life.stats)[]) expect(b.s.life!.stats[k]).toBeCloseTo(a.s.life!.stats[k], 3);
+    for (const k of Object.keys(a.s.life!.stats) as (keyof NonNullable<typeof a.s.life>["stats"])[]) expect(b.s.life!.stats[k]).toBeCloseTo(a.s.life!.stats[k], 3);
     for (let i = 0; i < 40 * 8; i++) { a.step(); b.step(); }
     expect(b.s.life!.log).toEqual(a.s.life!.log);
     expect(b.s.cash).toBe(a.s.cash);
