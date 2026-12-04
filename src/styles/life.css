@@ -1,0 +1,204 @@
+/* 人生シミュレーションの画面（接頭辞 lf-）。スマホ幅を基準に、広い画面では2列に広げる */
+.lf { display: grid; gap: 12px; max-width: 980px; margin: 0 auto; }
+.lf-card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px; min-width: 0; }
+.lf-card > h2 { display: flex; align-items: center; gap: 6px; margin-bottom: 10px; font-size: 14px; }
+.lf-card > h2 svg { width: 16px; height: 16px; color: var(--gold); flex: none; }
+.lf-card > h2 .lf-more { margin-left: auto; font-size: 12px; font-weight: 600; color: var(--sub); display: inline-flex; align-items: center; }
+.lf-card > h2 .lf-more svg { width: 14px; height: 14px; color: inherit; }
+.lf-two { display: grid; gap: 12px; }
+@media (min-width: 760px) { .lf-two { grid-template-columns: 1fr 1fr; } }
+
+/* ホーム：人物 */
+.lf-hero { display: grid; grid-template-columns: 96px 1fr; gap: 14px; align-items: center; background: linear-gradient(145deg, var(--panel-2), var(--panel) 60%); position: relative; overflow: hidden; }
+.lf-hero::after { content: ''; position: absolute; right: -40px; top: -40px; width: 160px; height: 160px; border-radius: 50%; background: radial-gradient(circle, var(--gold-dim), transparent 70%); pointer-events: none; }
+.lf-avatar { width: 96px; height: 112px; border-radius: 14px; background: linear-gradient(180deg, #1b2a40, #111a28); border: 1px solid var(--line-2); display: block; }
+.lf-avatar.sm { width: 44px; height: 52px; border-radius: 8px; }
+.lf-avatar.lg { width: 132px; height: 154px; }
+.lf-grow { animation: lf-pop 0.6s ease; }
+@keyframes lf-pop { 0% { transform: scale(0.92); filter: brightness(1.6); } 100% { transform: scale(1); filter: none; } }
+.lf-name { font-size: 12px; color: var(--sub); }
+.lf-age { font-size: 34px; font-weight: 700; line-height: 1.1; font-family: var(--mono); letter-spacing: -0.02em; }
+.lf-age small { font-size: 14px; font-weight: 600; margin-left: 2px; font-family: var(--sans); }
+.lf-stage { display: inline-flex; align-items: center; gap: 4px; padding: 2px 9px; border-radius: 999px; background: var(--gold-dim); color: var(--gold-2); font-size: 11.5px; font-weight: 700; margin-left: 8px; vertical-align: 6px; }
+.lf-occ { font-size: 13px; margin-top: 4px; overflow-wrap: anywhere; }
+.lf-date { font-size: 11.5px; color: var(--sub); margin-top: 2px; }
+
+.lf-money { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.lf-money > div { background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px; padding: 9px 10px; min-width: 0; }
+.lf-money .k { font-size: 11px; color: var(--sub); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lf-money .v { font-family: var(--mono); font-weight: 600; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* 能力のバー */
+.lf-bars { display: grid; gap: 8px; }
+.lf-bar { display: grid; grid-template-columns: minmax(64px, auto) 1fr 34px; gap: 8px; align-items: center; font-size: 12.5px; }
+.lf-bar .t { color: var(--sub); white-space: nowrap; }
+.lf-bar .g { height: 8px; border-radius: 999px; background: var(--panel-3); overflow: hidden; }
+.lf-bar .g i { display: block; height: 100%; border-radius: 999px; background: var(--blue); transition: width 0.5s ease; }
+.lf-bar.good .g i { background: var(--up); } .lf-bar.bad .g i { background: var(--down); } .lf-bar.gold .g i { background: var(--gold); }
+.lf-bar .n { font-family: var(--mono); text-align: right; font-size: 12px; }
+.lf-bars.cols { grid-template-columns: 1fr; }
+@media (min-width: 560px) { .lf-bars.cols { grid-template-columns: 1fr 1fr; column-gap: 18px; } }
+
+/* 時間操作 */
+.lf-time { position: sticky; bottom: calc(60px + env(safe-area-inset-bottom)); z-index: 20; background: rgba(11, 17, 28, 0.96); backdrop-filter: blur(10px); border: 1px solid var(--line-2); border-radius: 14px; padding: 10px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45); }
+@media (min-width: 901px) { .lf-time { bottom: 12px; } }
+.lf-time-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.lf-tbtn { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; min-height: 52px; border-radius: 10px; border: 1px solid var(--line-2); background: var(--panel-2); cursor: pointer; font-weight: 700; font-size: 13.5px; }
+.lf-tbtn small { font-size: 10px; font-weight: 500; color: var(--sub); }
+.lf-tbtn svg { width: 16px; height: 16px; }
+.lf-tbtn:disabled { opacity: 0.4; cursor: not-allowed; }
+.lf-tbtn.main { background: linear-gradient(180deg, #e0bb67, #b58c3b); border-color: #b58c3b; color: #1a1205; }
+.lf-tbtn.main small { color: #4a360d; }
+.lf-tbtn.on { border-color: var(--up); color: var(--up); background: var(--up-dim); }
+.lf-halt { display: flex; gap: 6px; align-items: flex-start; font-size: 12px; color: var(--gold-2); margin-bottom: 8px; }
+.lf-halt svg { width: 14px; height: 14px; flex: none; margin-top: 2px; }
+.lf-prog { height: 6px; border-radius: 999px; background: var(--panel-3); overflow: hidden; margin-top: 8px; }
+.lf-prog i { display: block; height: 100%; background: var(--gold); transition: width 0.15s linear; }
+.lf-wait { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 12px; color: var(--sub); }
+
+/* 過ごし方・選択肢のチップ */
+.lf-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.lf-chip { border: 1px solid var(--line-2); background: var(--panel-2); border-radius: 999px; padding: 7px 12px; font-size: 12.5px; cursor: pointer; min-height: 36px; }
+.lf-chip.on { border-color: var(--gold); background: var(--gold-dim); color: var(--gold-2); font-weight: 700; }
+.lf-chip:disabled { opacity: 0.45; cursor: not-allowed; }
+.lf-hint { font-size: 12px; color: var(--sub); margin-top: 8px; }
+
+/* 出来事 */
+.lf-log { display: grid; gap: 0; }
+.lf-log li { list-style: none; display: grid; grid-template-columns: 46px 1fr; gap: 8px; padding: 8px 0; border-top: 1px solid var(--line); font-size: 13px; }
+.lf-log li:first-child { border-top: 0; }
+.lf-log { margin: 0; padding: 0; }
+.lf-log .a { font-family: var(--mono); font-size: 11.5px; color: var(--sub); padding-top: 1px; white-space: nowrap; }
+.lf-log .x { overflow-wrap: anywhere; }
+.lf-log .x.pos { color: var(--up); } .lf-log .x.neg { color: var(--down); } .lf-log .x.gold { color: var(--gold-2); }
+.lf-log .c { display: inline-block; font-size: 10.5px; color: var(--sub); border: 1px solid var(--line-2); border-radius: 4px; padding: 0 5px; margin-right: 6px; vertical-align: 1px; white-space: nowrap; }
+.lf-log li.big .x { font-weight: 700; }
+
+/* 年表（縦の線） */
+.lf-tl { position: relative; margin: 0; padding: 0 0 0 18px; }
+.lf-tl::before { content: ''; position: absolute; left: 5px; top: 6px; bottom: 6px; width: 2px; background: var(--line-2); }
+.lf-tl li { list-style: none; position: relative; padding: 0 0 14px; font-size: 13px; }
+.lf-tl li::before { content: ''; position: absolute; left: -18px; top: 5px; width: 12px; height: 12px; border-radius: 50%; background: var(--panel); border: 2px solid var(--line-2); }
+.lf-tl li.big::before { border-color: var(--gold); background: var(--gold); }
+.lf-tl li.pos::before { border-color: var(--up); } .lf-tl li.neg::before { border-color: var(--down); }
+.lf-tl .a { font-size: 11.5px; color: var(--sub); font-family: var(--mono); }
+.lf-yr { font-size: 12px; font-weight: 700; color: var(--gold-2); margin: 4px 0 10px -18px; }
+
+/* リンクのタイル */
+.lf-tiles { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+@media (min-width: 620px) { .lf-tiles { grid-template-columns: repeat(3, 1fr); } }
+@media (min-width: 900px) { .lf-tiles { grid-template-columns: repeat(4, 1fr); } }
+.lf-tile { display: grid; grid-template-columns: 30px 1fr; gap: 8px; align-items: center; padding: 11px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel-2); min-height: 58px; min-width: 0; text-align: left; cursor: pointer; }
+.lf-tile svg { width: 22px; height: 22px; color: var(--gold); }
+.lf-tile b { display: block; font-size: 13px; overflow-wrap: anywhere; }
+.lf-tile span { display: block; font-size: 11px; color: var(--sub); overflow-wrap: anywhere; }
+.lf-tile.locked { opacity: 0.55; }
+.lf-tile.locked svg { color: var(--sub); }
+
+/* タブ */
+.lf-tabs { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin: 0 calc(var(--cpad, 12px) * -1) 0; padding: 0 var(--cpad, 12px) 2px; }
+.lf-tabs::-webkit-scrollbar { display: none; }
+.lf-tabs a { flex: none; padding: 8px 13px; border-radius: 999px; border: 1px solid var(--line-2); font-size: 12.5px; color: var(--sub); background: var(--panel-2); min-height: 36px; display: inline-flex; align-items: center; }
+.lf-tabs a.on { color: var(--gold-2); border-color: rgba(209, 169, 84, 0.6); background: var(--gold-dim); font-weight: 700; }
+
+/* 定義リスト */
+.lf-dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; margin: 0; font-size: 13px; }
+.lf-dl dt { color: var(--sub); white-space: nowrap; }
+.lf-dl dd { margin: 0; text-align: right; overflow-wrap: anywhere; }
+.lf-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.lf-tag { font-size: 12px; padding: 3px 9px; border-radius: 6px; background: var(--panel-3); border: 1px solid var(--line-2); }
+.lf-tag.gold { background: var(--gold-dim); border-color: rgba(209, 169, 84, 0.5); color: var(--gold-2); }
+.lf-note { font-size: 12px; color: var(--sub); line-height: 1.6; }
+.lf-wip { font-size: 12px; color: var(--sub); border: 1px dashed var(--line-2); border-radius: 10px; padding: 10px 12px; }
+.lf-wip b { color: var(--gold-2); }
+
+/* 家族 */
+.lf-people { display: grid; gap: 8px; }
+.lf-person { display: grid; grid-template-columns: 44px 1fr; gap: 10px; align-items: center; padding: 10px; border-radius: 10px; background: var(--panel-2); border: 1px solid var(--line); }
+.lf-person.dead { opacity: 0.6; }
+.lf-person b { font-size: 13.5px; }
+.lf-person .m { font-size: 12px; color: var(--sub); overflow-wrap: anywhere; }
+.lf-tree { display: grid; gap: 6px; justify-items: center; padding: 6px 0; }
+.lf-tree .row { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+.lf-tree .node { padding: 6px 10px; border-radius: 8px; border: 1px solid var(--line-2); background: var(--panel-2); font-size: 12px; text-align: center; min-width: 76px; }
+.lf-tree .node.me { border-color: var(--gold); background: var(--gold-dim); font-weight: 700; }
+.lf-tree .node.dead { opacity: 0.55; }
+.lf-tree .bar { width: 2px; height: 14px; background: var(--line-2); }
+
+/* 選択のモーダル */
+.lf-ask { width: min(520px, 100%); }
+.lf-ask .cat { font-size: 11px; color: var(--gold-2); font-weight: 700; letter-spacing: 0.08em; }
+.lf-ask h2 { font-size: 18px; margin: 2px 0 8px; }
+.lf-ask p { font-size: 13.5px; line-height: 1.7; color: var(--text); }
+.lf-opts { display: grid; gap: 8px; margin-top: 14px; }
+.lf-opt { text-align: left; padding: 12px 14px; border-radius: 10px; border: 1px solid var(--line-2); background: var(--panel-2); cursor: pointer; min-height: 48px; }
+.lf-opt:hover:not(:disabled) { border-color: var(--gold); }
+.lf-opt b { display: block; font-size: 14px; }
+.lf-opt span { display: block; font-size: 12px; color: var(--sub); margin-top: 2px; }
+.lf-opt:disabled { opacity: 0.45; cursor: not-allowed; }
+
+/* 出生カード */
+.lf-birth { position: fixed; inset: 0; z-index: 120; background: radial-gradient(circle at 50% 0%, #17243a, var(--bg) 70%); overflow-y: auto; padding: calc(18px + env(safe-area-inset-top)) 14px calc(24px + env(safe-area-inset-bottom)); }
+.lf-birth-in { max-width: 520px; margin: 0 auto; display: grid; gap: 14px; }
+.lf-birth h1 { font-family: var(--display); letter-spacing: 0.12em; font-size: 22px; text-align: center; color: var(--gold-2); }
+.lf-birth .lead { text-align: center; font-size: 13px; color: var(--sub); }
+.lf-bcard { border-radius: 16px; border: 1px solid rgba(209, 169, 84, 0.5); background: linear-gradient(160deg, #1a2538, #0f1724); padding: 16px; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5); animation: lf-pop 0.5s ease; }
+.lf-bcard .top { display: grid; grid-template-columns: 96px 1fr; gap: 14px; align-items: center; }
+.lf-bcard .nm { font-size: 22px; font-weight: 700; }
+.lf-bcard .cls { display: inline-block; margin-top: 6px; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; background: var(--gold-dim); color: var(--gold-2); border: 1px solid rgba(209, 169, 84, 0.5); }
+.lf-bcard hr { border: 0; border-top: 1px solid var(--line-2); margin: 12px 0; }
+.lf-form { display: grid; gap: 10px; }
+.lf-form label { display: grid; gap: 4px; font-size: 12px; color: var(--sub); }
+.lf-form select, .lf-form input { height: 40px; border-radius: 8px; border: 1px solid var(--line-2); background: var(--bg-2); padding: 0 10px; font-size: 14px; width: 100%; min-width: 0; }
+.lf-form .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.lf-modes { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+.lf-mode { text-align: left; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line-2); background: var(--panel-2); cursor: pointer; min-height: 60px; }
+.lf-mode.on { border-color: var(--gold); background: var(--gold-dim); }
+.lf-mode b { display: block; font-size: 13.5px; }
+.lf-mode span { font-size: 11.5px; color: var(--sub); }
+
+/* 結果 */
+.lf-end { text-align: center; padding: 22px 14px; background: linear-gradient(180deg, #1a2538, var(--panel)); }
+.lf-end .ttl { font-family: var(--display); color: var(--gold-2); font-size: 13px; letter-spacing: 0.2em; }
+.lf-end .big { font-size: 26px; font-weight: 700; margin: 6px 0; }
+.lf-end .score { font-family: var(--mono); font-size: 44px; font-weight: 700; color: var(--gold-2); line-height: 1; }
+.lf-lock { text-align: center; padding: 40px 16px; }
+.lf-lock svg { width: 40px; height: 40px; color: var(--sub); }
+.lf-lock h1 { margin: 10px 0 6px; font-size: 18px; }
+.lf-rows { display: grid; gap: 6px; }
+.lf-rowbtn { display: grid; grid-template-columns: 1fr auto; gap: 10px; align-items: center; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel-2); font-size: 13px; }
+.lf-rowbtn .d { font-size: 11.5px; color: var(--sub); }
+.lf-rowbtn .btn { min-height: 36px; }
+
+/* 上部バー（スマホ）：年齢と日付 */
+.tb-life { display: none; }
+@media (max-width: 900px) {
+  .lf-tabs { display: none; }
+  .tb-life { display: grid; align-content: center; text-align: right; padding-right: 10px; min-width: 0; }
+  .lf { gap: 10px; }
+  .lf-card { padding: 12px; }
+  .bottom-nav { grid-template-columns: repeat(5, 1fr) !important; }
+}
+@media (max-width: 370px) {
+  .lf-hero { grid-template-columns: 80px 1fr; gap: 10px; }
+  .lf-avatar { width: 80px; height: 94px; }
+  .lf-money .v { font-size: 13px; }
+  .lf-tbtn { font-size: 12.5px; }
+}
+
+/* ライトモード（試験的）：人生の画面と枠まわり。カジノ・競馬など一部の画面は暗い配色のまま */
+html.light { --bg: #f3f5f9; --bg-2: #e9edf3; --panel: #ffffff; --panel-2: #f4f6fa; --panel-3: #e4e9f1; --line: #dde3ec; --line-2: #c6cfdc; --text: #141b27; --sub: #566277; --mute: #667286; --gold: #9a7420; --gold-2: #7d5c12; --gold-dim: rgba(154, 116, 32, 0.12); --up: #0d9a6b; --down: #d6334a; color-scheme: light; }
+html.light .topbar { background: rgba(255, 255, 255, 0.94); }
+html.light .bottom-nav, html.light .sub-nav, html.light .lf-time { background: rgba(255, 255, 255, 0.96); }
+html.light .lf-avatar { background: linear-gradient(180deg, #dfe8f5, #c9d6e8); }
+html.light .lf-hero, html.light .lf-end, html.light .lf-bcard { background: linear-gradient(160deg, #ffffff, #eef2f8); }
+html.light .lf-birth { background: radial-gradient(circle at 50% 0%, #ffffff, var(--bg) 70%); }
+html.light .side { background: #ffffff; }
+
+/* 金額の入力・選べる行 */
+.lf-amt { display: grid; gap: 4px; font-size: 12px; color: var(--sub); }
+.lf-amt .in { display: grid; grid-template-columns: 1fr auto; align-items: center; border: 1px solid var(--line-2); border-radius: 8px; background: var(--bg-2); overflow: hidden; }
+.lf-amt input { border: 0 !important; background: none !important; height: 40px; padding: 0 10px; font-size: 16px; font-family: var(--mono); text-align: right; min-width: 0; width: 100%; color: var(--text); }
+.lf-amt em { font-style: normal; padding: 0 10px; color: var(--sub); font-size: 13px; }
+.lf-opt.on { border-color: var(--gold); background: var(--gold-dim); }
+.lf-rows .lf-opt { width: 100%; }

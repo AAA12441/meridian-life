@@ -1,0 +1,313 @@
+import { deflateSync, inflateSync, strFromU8, strToU8 } from 'fflate';
+import { SAVE_VERSION } from './game';
+import type { GameState, Settings } from './types';
+import { SPEEDS } from './types';
+
+const DB = 'jinsei-sim';
+const STORE = 'saves';
+const LS_PREFIX = 'jinsei-sim:';
+// ===== セーブスロット（1〜3）。スロット1はこれまでのキーをそのまま使う =====
+export const SLOTS = 3;
+const SLOT_KEY = LS_PREFIX + 'slot';
+const META_KEY = LS_PREFIX + 'slots';
+let slot = (() => { try { const n = Number(localStorage.getItem(SLOT_KEY)); return n >= 1 && n <= SLOTS ? Math.floor(n) : 1; } catch { return 1; } })();
+export const currentSlot = () => slot;
+export function setSlot(n: number) { if (!(n >= 1 && n <= SLOTS)) return; slot = Math.floor(n); try { localStorage.setItem(SLOT_KEY, String(slot)); } catch { /* noop */ } }
+const sfx = () => (slot === 1 ? '' : `@${slot}`);
+const keyMain = () => 'main' + sfx();
+const keyBackup = () => 'backup' + sfx();
+export interface SlotMeta { name: string; age: number; gen: number; dead: boolean; savedAt: number; net?: number }
+export function slotMetas(): (SlotMeta | null)[] {
+  let m: Record<string, SlotMeta> = {};
+  try { m = JSON.parse(localStorage.getItem(META_KEY) ?? '{}') ?? {}; } catch { /* noop */ }
+  return Array.from({ length: SLOTS }, (_, i) => m[String(i + 1)] ?? null);
+}
+function writeMeta(meta: SlotMeta | null) {
+  try { const m = JSON.parse(localStorage.getItem(META_KEY) ?? '{}') ?? {}; if (meta) m[String(slot)] = meta; else delete m[String(slot)]; localStorage.setItem(META_KEY, JSON.stringify(m)); } catch { /* noop */ }
+}
+const SETTINGS_KEY = LS_PREFIX + 'settings';
+
+export interface SaveEnvelope { app: 'jinsei-sim'; version: number; savedAt: number; checksum: string; data: GameState }
+
+/** FNV-1a 32bit */
+export function checksum(str: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 0x01000193); }
+  return (h >>> 0).toString(16).padStart(8, '0');
+}
+
+/** 小数は4桁に丸めて保存（容量を半分程度に。ゲーム上の誤差は無視できる） */
+const round4 = (_k: string, v: unknown) => (typeof v === 'number' && !Number.isInteger(v) ? Math.round(v * 1e4) / 1e4 : v);
+
+/**
+ * チャート（日足・ティック）は列ごとの配列に詰め替えて保存する（キー名の繰り返しをなくし、時刻は差分で持つ）。
+ * 圧縮後の容量が約4割減る。読み込み時に unpackSeries で元の形に戻す。旧形式のセーブはそのまま読める。
+ */
+const SERIES_KEYS = new Set(['candles', 'ticks']);
+function packSeries(k: string, v: unknown): unknown {
+  if (!SERIES_KEYS.has(k) || !Array.isArray(v) || v.length < 2 || typeof v[0] !== 'object' || v[0] === null || typeof v[0].t !== 'number') return round4(k, v);
+  const keys = Object.keys(v[0]);
+  if (!v.every((x) => x && typeof x === 'object' && Object.keys(x).length === keys.length)) return v;
+  const cols = keys.map((key) => key === 't' ? v.map((x, i) => (i ? x.t - v[i - 1].t : x.t)) : v.map((x) => x[key]));
+  return { $col: keys, d: cols };
+}
+function unpackSeries(o: any, depth = 0): void {
+  if (!o || typeof o !== 'object' || depth > 6) return;
+  if (Array.isArray(o)) { for (const x of o) unpackSeries(x, depth + 1); return; }
+  for (const k of Object.keys(o)) {
+    const v = o[k];
+    if (v && typeof v === 'object' && !Array.isArray(v) && Array.isArray(v.$col) && Array.isArray(v.d)) {
+      const keys: string[] = v.$col; const n = v.d[0]?.length ?? 0; const out = new Array(n); let t = 0;
+      for (let i = 0; i < n; i++) {
+        const row: any = {};
+        keys.forEach((key, j) => { if (key === 't') { t = i ? t + v.d[j][i] : v.d[j][i]; row.t = t; } else row[key] = v.d[j][i]; });
+        out[i] = row;
+      }
+      o[k] = out;
+    } else if (v && typeof v === 'object') unpackSeries(v, depth + 1);
+  }
+}
+
+export function serialize(state: GameState): string {
+  const data = JSON.stringify(state, packSeries);
+  const env = { app: 'jinsei-sim', version: SAVE_VERSION, savedAt: Date.now(), checksum: checksum(data) };
+  return JSON.stringify({ ...env, data: '@@DATA@@' }).replace('"@@DATA@@"', data);
+}
+
+/** 旧バージョンのデータを現行形式に変換する */
+export function migrate(d: any, from: number): GameState {
+  unpackSeries(d); // 列形式で保存したチャートを元の形に戻す（旧形式ならそのまま）
+  if (from < 2) { d.pendingCasino ??= []; d.jackpotPool ??= 1_000_000; }
+  if (from < 3) { d.rouletteHistory ??= []; d.indexHistory ??= []; }
+  d.slotFree ??= null;
+  if (from < 4) { d.rouletteRounds ??= []; }
+  if (from < 5) { d.ipos ??= []; d.delistedLog ??= []; }
+  // v6：国債・金、v7：不動産・宝くじ・競馬・取引台帳は Game の初期化で追加される（既存データはそのまま）
+  // v15：配当（企業ごとの配当方針 c.dv・権利 divEnt・受取記録 divLog/divBook）、高配当企業・配当ファンドの追加は
+  // Game の初期化（ensureDividends・addMissingCompanies・FundSim.ensure）で足りない項目だけを追加する
+  // v16：パーソナルアドバイザー（s.advisor）は Game の初期化（AdvisorSim）で無料契約の初期状態を追加する
+  // v17：売買提案（s.advisor.tp）は AdvisorSim の初期化で空の記録を追加する
+  // v18：自動運用（s.advisor.auto）。項目がない旧セーブはオフとして扱う
+  d.version = SAVE_VERSION;
+  return d as GameState;
+}
+
+export function validate(d: any): d is GameState {
+  return d && typeof d === 'object' && typeof d.cash === 'number' && Number.isFinite(d.cash) && d.cash >= 0
+    && Array.isArray(d.companies) && d.companies.length > 0 && typeof d.tick === 'number'
+    && d.holdings && typeof d.holdings === 'object' && d.economy && typeof d.economy.rate === 'number'
+    && Array.isArray(d.rngState) && d.rngState.length === 4;
+}
+
+export function deserialize(text: string): GameState {
+  let env: any;
+  try { env = JSON.parse(text); } catch { throw new Error('セーブデータの形式が正しくありません'); }
+  if (!env || env.app !== 'jinsei-sim' || !env.data) throw new Error('このゲームのセーブデータではありません');
+  if (env.version > SAVE_VERSION) throw new Error('新しいバージョンで作成されたセーブデータです');
+  const raw = JSON.stringify(env.data);
+  if (checksum(raw) !== env.checksum) throw new Error('セーブデータが破損しています（チェックサム不一致）');
+  const st = migrate(env.data, env.version ?? 1);
+  if (!validate(st)) throw new Error('セーブデータの内容が不完全です');
+  return st;
+}
+
+// ===== IndexedDB（使えない環境では localStorage にフォールバック） =====
+let dbp: Promise<IDBDatabase | null> | null = null;
+function openDb(): Promise<IDBDatabase | null> {
+  if (dbp) return dbp;
+  dbp = new Promise((resolve) => {
+    try {
+      if (typeof indexedDB === 'undefined') return resolve(null);
+      const req = indexedDB.open(DB, 1);
+      req.onupgradeneeded = () => req.result.createObjectStore(STORE);
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => resolve(null);
+      req.onblocked = () => resolve(null);
+    } catch { resolve(null); }
+  });
+  return dbp;
+}
+
+async function idbGet(key: string): Promise<string | null> {
+  const db = await openDb();
+  if (!db) return lsGet(key);
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(STORE, 'readonly');
+      const req = tx.objectStore(STORE).get(key);
+      req.onsuccess = () => resolve((req.result as string) ?? lsGet(key));
+      req.onerror = () => resolve(lsGet(key));
+    } catch { resolve(lsGet(key)); }
+  });
+}
+
+async function idbSet(key: string, val: string): Promise<boolean> {
+  const db = await openDb();
+  if (!db) return lsSet(key, val);
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(STORE, 'readwrite');
+      tx.objectStore(STORE).put(val, key);
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = () => resolve(lsSet(key, val));
+    } catch { resolve(lsSet(key, val)); }
+  });
+}
+
+async function idbDel(key: string) {
+  const db = await openDb();
+  lsDel(key);
+  if (!db) return;
+  await new Promise<void>((resolve) => {
+    try {
+      const tx = db.transaction(STORE, 'readwrite');
+      tx.objectStore(STORE).delete(key);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+    } catch { resolve(); }
+  });
+}
+
+function lsGet(k: string): string | null { try { return localStorage.getItem(LS_PREFIX + k); } catch { return null; } }
+function lsSet(k: string, v: string): boolean { try { localStorage.setItem(LS_PREFIX + k, v); return true; } catch { return false; } }
+function lsDel(k: string) { try { localStorage.removeItem(LS_PREFIX + k); } catch { /* noop */ } }
+
+// ===== 圧縮（JSONは繰り返しが多く1/6〜1/10になる） =====
+export function compress(text: string): string {
+  const bin = deflateSync(strToU8(text), { level: 6 });
+  let out = '';
+  for (let i = 0; i < bin.length; i += 0x8000) out += String.fromCharCode(...bin.subarray(i, i + 0x8000));
+  return 'z1:' + btoa(out);
+}
+export function decompress(packed: string): string {
+  if (!packed.startsWith('z1:')) return packed; // 旧形式（非圧縮JSON）
+  const raw = atob(packed.slice(3));
+  const bin = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i++) bin[i] = raw.charCodeAt(i);
+  return strFromU8(inflateSync(bin));
+}
+function savedAtOf(text: string): number {
+  const m = /"savedAt":(\d+)/.exec(text.slice(0, 200));
+  return m ? Number(m[1]) : 0;
+}
+
+// ===== クラウド保存（公開ページ上では Claude の保存領域に本人専用で保存） =====
+export interface CloudStore { save(packed: string, savedAt: number): Promise<boolean>; load(): Promise<string | null>; clear(): Promise<void> }
+let cloud: CloudStore | null = null;
+export function setCloudStore(c: CloudStore | null) { cloud = c; }
+export function hasCloud() { return !!cloud; }
+
+let lastLocal = 0;
+let lastPacked: string | null = null;
+
+/**
+ * 同期保存：ブラウザを閉じる直前でも確実に書き込めるよう、圧縮して localStorage に保存する。
+ * 直前の正常データは別キーに退避（破損時の復旧用）。
+ */
+export function saveLocalSync(state: GameState): boolean {
+  try {
+    const packed = compress(serialize(state));
+    const prev = lsGet(keyMain());
+    if (prev && prev !== packed) lsSet(keyBackup(), prev);
+    let ok = lsSet(keyMain(), packed);
+    if (!ok) { lsDel(keyBackup()); ok = lsSet(keyMain(), packed); } // 容量不足ならバックアップを捨てて再試行
+    if (ok) {
+      lastLocal = Date.now(); lastPacked = packed;
+      const L = state.life;
+      if (L) writeMeta({ name: `${L.surname} ${L.given}`, age: L.dead ? L.dead.age : Math.floor((Math.floor(state.tick / 8) - L.born) / 240), gen: L.gen, dead: !!L.dead, savedAt: Date.now() });
+    }
+    return ok;
+  } catch { return false; }
+}
+
+let saving = false;
+let lastCloud = 0;
+let lastCloudPacked: string | null = null;
+/** 非同期保存：IndexedDB とクラウドへ。cloudForce でクラウドの間隔制限を無視 */
+export async function saveGame(state: GameState, cloudForce = false): Promise<boolean> {
+  if (saving) return false;
+  saving = true;
+  try {
+    const ok = saveLocalSync(state);
+    const packed = lastPacked ?? compress(serialize(state));
+    await idbSet(keyMain(), packed);
+    if (cloud && packed !== lastCloudPacked && (cloudForce || Date.now() - lastCloud > 20_000)) {
+      lastCloud = Date.now();
+      const done = await cloud.save(packed, savedAtOf(decompressHead(packed)) || Date.now()).catch(() => false);
+      if (done) lastCloudPacked = packed;
+    }
+    return ok;
+  } finally { saving = false; }
+}
+function decompressHead(packed: string) { try { return decompress(packed).slice(0, 200); } catch { return ''; } }
+
+export interface LoadResult { state: GameState | null; recovered: boolean; error?: string; source?: string }
+
+/** 端末内（localStorage・IndexedDB）とクラウドの保存から、壊れていない最新のものを選ぶ */
+export async function loadGame(): Promise<LoadResult> {
+  const cands: { src: string; text: string }[] = [];
+  const push = (src: string, v: string | null) => { if (!v) return; try { cands.push({ src, text: decompress(v) }); } catch { /* 壊れたデータは候補から外す */ } };
+  push('local', lsGet(keyMain()));
+  push('idb', await idbGetRaw(keyMain()));
+  if (cloud) {
+    const c = await Promise.race([cloud.load().catch(() => null), new Promise<null>((r) => setTimeout(() => r(null), 10_000))]);
+    push('cloud', c);
+  }
+  push('local-backup', lsGet(keyBackup()));
+  push('idb-backup', await idbGetRaw(keyBackup()));
+  if (!cands.length) return { state: null, recovered: false };
+  cands.sort((a, b) => savedAtOf(b.text) - savedAtOf(a.text));
+  let firstErr = '';
+  for (const c of cands) {
+    try {
+      const st = deserialize(c.text);
+      return { state: st, recovered: !!firstErr || c.src.endsWith('backup'), error: firstErr || undefined, source: c.src };
+    } catch (e) { firstErr ||= (e as Error).message; }
+  }
+  return { state: null, recovered: false, error: firstErr };
+}
+
+async function idbGetRaw(key: string): Promise<string | null> {
+  const db = await openDb();
+  if (!db) return null;
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(STORE, 'readonly');
+      const req = tx.objectStore(STORE).get(key);
+      req.onsuccess = () => resolve((req.result as string) ?? null);
+      req.onerror = () => resolve(null);
+    } catch { resolve(null); }
+  });
+}
+
+export async function clearSave() {
+  lastPacked = null; lastCloudPacked = null;
+  writeMeta(null);
+  await idbDel(keyMain());
+  await idbDel(keyBackup());
+  await cloud?.clear().catch(() => undefined);
+}
+
+export const lastLocalSave = () => lastLocal;
+
+export const DEFAULT_SETTINGS: Settings = {
+  volume: 0.6, muted: false, reduceMotion: false, skipAnimations: false, noFlash: false, speed: 1, favorites: [],
+};
+
+export function loadSettings(): Settings {
+  let reduce = false;
+  try { reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { /* noop */ }
+  try {
+    const raw = localStorage.getItem(SETTINGS_KEY);
+    if (raw) {
+      const s = { ...DEFAULT_SETTINGS, ...JSON.parse(raw) } as Settings;
+      if (s.speed !== 0 && !(SPEEDS as readonly number[]).includes(s.speed)) s.speed = 1; // 不正な値（手で書き換えた等）は1倍速に
+      return s;
+    }
+  } catch { /* noop */ }
+  return { ...DEFAULT_SETTINGS, reduceMotion: reduce };
+}
+
+export function saveSettings(s: Settings) {
+  try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(s)); } catch { /* noop */ }
+}

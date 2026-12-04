@@ -1,0 +1,87 @@
+# CLAUDE.md — MERIDIAN LIFE 開発メモ
+
+ブラウザで動く日本語の人生シミュレーション（日本で0歳から死亡まで。教育・仕事・家計・投資・不動産・カジノ・宝くじ・競馬・世界経済）。MERIDIAN（AAA12441/meridian v12.7.0）から分かれた別プロジェクトで、コンビニ経営は取り外した。セーブ領域は `jinsei-sim`（元のゲームと別）。Vite + Preact + @preact/signals + TypeScript、単一 HTML にビルドする。
+
+## コマンド
+
+```bash
+npm run dev            # 開発サーバー
+npm test               # Vitest（約3分）
+npx tsc --noEmit -p .  # 型検査
+npm run build          # dist/index.html（単一ファイル）
+npx vite preview --port 4173 && python3 scripts/e2e.py   # ブラウザ総合テスト
+```
+
+## 構成
+
+- `src/engine/`：UI に依存しないシミュレーション。残高を変える処理はすべて `Game`（`game.ts`）経由
+- `src/engine/wx/`：世界経済。`WorldEconomy` が `Game.step()` から呼ばれる（`wx.day()` は国内経済の後、`wx.tick()` は株価の前）。設計は `docs/WORLD_ECONOMY.md`
+- `src/engine/wx/macro.ts`：v12 の拡張（支出面のGDP・金利の時間差・銀行・物価の内訳・利回り曲線・人口・財政）。各国の `c.mx`。公表値は `w.pub`、アナリストは `w.analysts`。画面に出すのは公表値（内部の真の値は出さない）
+- `src/engine/funds/`：投資信託・ETF・積立（`FundSim` は Extension。基準価額は組入企業から計算）。設計は `docs/FUNDS_AND_PLANS.md`
+- `src/engine/life/`：人生シミュレーション（`LifeSim` は Extension。独自の乱数 `s.life.rs`）。出生・家庭・年齢・能力・教育・暮らし・健康・寿命・家族・人生イベント。データは `data.ts`（都道府県・家庭環境・学校・暮らし）と `events.ts`（イベント）に1行足せば増える。金額は基準物価で持ち、支払い時に `idx()`（給与と同じ物価指数）を掛ける。出典は `docs/LIFE_SOURCES.md`
+- 時間は画面のボタンで進める（`store.ts` の `advance(months)`。1日＝`Game.step()`×8 を省略せずに回し、`s.life.halt`・選択・死亡で止まる）。実時間のループは使わない
+- 年齢制限は `LifeSim.lock(route)`（画面）と `CareerHost.gate()`（応募・勤務）。既存エンジンのテストは `newClassicState()`（人生を止めた成人・100万円）を使う
+- `src/engine/career/`：仕事・キャリア・学習（`CareerSim` は Extension。独自の乱数 `career.rs`）。設計は `docs/CAREER_SYSTEM.md`
+- `src/engine/advisor/`：パーソナルアドバイザー（`AdvisorSim` は Extension。外部AIなし・乱数なし・公開情報だけを読む。助言・通知・売買提案を行う。注文は既存の売買処理で実行する。プレイヤーが確定したとき、または自動運用（`s.advisor.auto.on`。初期値はオフで、プレイヤーがオンにしたときだけ）の1日1回の点検のとき。カジノ・宝くじ・競馬の自動ベットは作らない。提案の追跡と成績は `advisor/trade.ts`）。設計は `docs/ADVISOR_SYSTEM.md`
+- `src/casino/`：カジノの抽選と配当（純関数）
+- `src/audio/`：Web Audio による実行時合成の BGM・効果音
+- `src/ui/`：画面。ルートはハッシュ（`'/a/b'` ⇔ `'#a-b'`、セグメント内に `-` を使わない）
+- `tests/`：Vitest。`wx_harness.ts` は世界経済の長期試験用
+
+## 守ること
+
+- **架空の世界**：実在の企業名・海外の国名・ロゴ・国旗・中央銀行名を画面に出さない（人生の舞台として、日本の都道府県名と制度の名前だけは使う）。着想元の対応表は `docs/COUNTRY_DATABASE.md`・`docs/COMPANY_INSPIRATIONS.md`（開発専用）にだけ書く
+- **現実のお金を扱わない**：入金・出金・換金・決済の機能は作らない
+- **ギャンブルの公平性**：カジノ・宝くじ・競馬の確率と配当を、世界経済・資産・過去の結果・賭け方で変えない。抽選は `casinoRng`。自動ベットは作らない。差し引きで負けたときに勝ちの音を鳴らさない。ニアミスを強調しない
+- **セーブ**：既存のセーブを勝手に初期化しない。企業 id を変えない。移行は「足りない項目を追加する」だけにする（`save.ts` の `migrate`、`Game` のコンストラクタ）。形式を変えたら `SAVE_VERSION` を上げ、`tests/wx_migrate.test.ts` のような移行テストを足す
+- **乱数**：世界経済は独自の乱数（`s.wx.rs`）。既存の乱数列を変える変更は、既存テストの期待値を壊すので避ける
+- **未実装を完成済みとして見せない**：準備中の機能はラベルで明示する
+- **共通ウォレット**：現金を動かす処理は必ず取引履歴（`ledger`）に同じ額を記録する（`payCash`／`earnCash`／`ledger`）。コンビニは `bizPay`・`bizSpend`・`bizIncome` が日次でまとめて記録する。`tests/integrity_random.test.ts` が「現金＋注文の拘束金の変化＝履歴の合計」を毎日検査する
+- **画面を離れたら止める**：画面で予約したタイマー・アニメーション・連続音は、アンマウント時に必ず止める（画面外で賭け・処理が続かないように）。中断したラウンドの精算額は常に最新に保つ（保留記録を更新）
+- **複数タブ**：同じセーブを同時に進めない（`store.ts` の `claimTab`）。保存・時間の進行は `tabInactive` のときは行わない
+- **ゲーム時間**：1ティック＝3時間（1日8ティック）、1か月20日、1年240日
+
+## 総合監査（バグ探し）をするとき
+
+- 資金の整合：`npx vitest run tests/integrity_random.test.ts`（長い版は `RANDOM_LONG=1`）。失敗時はシードと直近の操作が表示される
+- 再現テスト：見つけた不具合は `tests/audit_regress.test.ts` に修正前に失敗するテストとして足す
+- ゲーム全体の長期：`CENTURY=1 npx vitest run tests/game_century.test.ts`（約15分）→ `docs/sim/game_century.json`
+- 画面：`python3 scripts/e2e_audit.py http://localhost:4186/ /tmp/audit after`（79画面×11サイズ）、`scripts/e2e_audit_flows.py`、`scripts/e2e_roulette_flow.py`
+- 記録：`docs/BUG_REPORT.md`・`docs/TEST_RESULTS.md`・`docs/PERFORMANCE_REPORT.md`・`docs/SAVE_DATA_SPEC.md`
+
+## 世界経済を調整するとき
+
+1. `npx vitest run tests/wx_shock.test.ts tests/wx_shock12.test.ts tests/wx_macro.test.ts tests/wx_long.test.ts` を回す（長期は約40秒、`docs/sim/wx_long.json` を更新。表は `python3 scripts/wx_report_table.py --write`）
+   - 分布の比較：`MACRO_PROBE=1 Y=50 SEEDS=1,2,3 OUT=/tmp/p.json npx vitest run tests/wx_macro_probe.test.ts -t 分布`（成長・物価・金利・景気後退の頻度と間隔・逆イールドの割合・処理時間）
+   - 1国の内訳の推移：`MACRO_TRACE=1 C=armelia Y=20 npx vitest run tests/wx_macro_probe.test.ts -t 内訳`（/tmp/trace.tsv）
+2. 結果の表と経緯を `docs/ECONOMY_SIM_REPORT.md` に反映
+3. 値は `soft()`／`clamp()` で範囲を決め、イベントの効果は日々の受け皿に足す（状態に直接積み上げない）
+
+## ファンド・積立を変えるとき
+
+- ファンドに独自の値動き（乱数）を足さない。世界経済の効果は企業の株価を通して届く（二重にかけない）
+- 売買・分配で資金が増えないこと（購入で基準価額が変わらない、売却は切り捨て）を `tests/funds.test.ts` で確認する
+- 積立は日付が変わるときに1日1回。二重購入の防止はプランの `lastDay` と実行ID（`プランID@日`）
+- 長期の検証：`FUNDS_LONG=1 npx vitest run tests/funds_long.test.ts`（約8分）→ `docs/sim/funds_long.json`
+
+## 配当を変えるとき
+
+- 配当は `src/engine/dividends.ts`（企業の `c.dv`）。株価に対する固定利回りで払わない（年1回、利益・CF・方針で年間DPSを決め直す）。設計は `docs/DIVIDENDS.md`
+- 支払いは `Game.stepDividends`：権利落ち日に権利を `divEnt` に確定、支払日に `ledger('dividend')` と同額を現金に。二重払いは `divBook.paidKeys` で防ぐ
+- 権利落ち日の株価調整を外さない（無料の利益が出る。`tests/audit_regress.test.ts`「配当落ち」）
+- 画面の予想と実績を混ぜない（`divview.ts`）。安全性スコアは「推定値」と表示する
+- 確認：`npx vitest run tests/dividends.test.ts`、戦略比較 `STRAT_LONG=1 npx vitest run tests/strategy_long.test.ts`（約8分）→ `docs/sim/strategy_long.json`、ブラウザ `python3 scripts/e2e_dividend.py http://localhost:4186/`
+
+## 企業・国を追加するとき
+
+- 企業：`src/engine/wx/companies.ts`（海外は `FOREIGN_SEEDS`、国内は `HOME_PROFILES`）。id は海外 `w<ティッカー>`、ティッカーは一意。既存の id は変えない
+- 国内企業の追加は `data.ts` の `COMPANY_SEEDS_EXTRA`（本表に足すと新規ゲームの id c0.. がずれる）。高配当企業は `wx/companies_div.ts`
+- 国：`src/engine/wx/countries.ts`（`CountryId` 型にも追加）。旧セーブには `WorldEconomy.ensure()` が自動で補う
+
+## 仕事・キャリアを変えるとき
+
+- 職業・スキル・講座・資格・学校はデータ定義（`src/engine/career/*.ts`）に1行足せば増える。id は変えない（セーブに保存される）
+- 日次処理は `stepDay` で前日分を1回だけ（`lastDay`）。給与・経験値の二重加算がないことを `tests/career.test.ts` で確認
+- スキルの事業効果は上限付き。投資・ギャンブルの結果をスキルで変えない
+- 長期の検証：`CAREER_LONG=1 npx vitest run tests/career_long.test.ts`（約10分）→ `docs/sim/career_long.json`、結果は `docs/CAREER_SIM_REPORT.md`
+- ブラウザ確認：`python3 scripts/e2e_career.py http://localhost:4185/`
